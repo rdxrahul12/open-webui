@@ -2354,8 +2354,12 @@ async def archive_chat_by_id(
 
         response = await chat_response(chat, db=db)
         if chat.archived:
-            # Cancel any in-flight LLM tasks before archiving
+            # Cancel any in-flight LLM tasks before archiving, including the
+            # background sub-agent chats spawned from this one, so they do not
+            # report back into an archived chat.
             await stop_item_runs(request.app.state.redis, id)
+            for child_id in await Chats.get_internal_chat_ids_by_parent_id(id, chat.user_id):
+                await stop_item_runs(request.app.state.redis, child_id)
         else:
             # Unarchived — ensure tag rows exist
             await Tags.ensure_tags_exist(response.meta.get('tags', []), user.id, db=db)
